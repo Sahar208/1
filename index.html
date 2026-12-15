@@ -1874,7 +1874,7 @@ const App={screen:'who',sid:null,g:null,np:{avatar:AVATARS[0]},pin:'',pinMsg:'',
   t:{tab:'overview',detail:null,demo:false,confirm:null,sort:'name',dir:1,wsort:'acc',csv:null,edit:null,msg:''},
   get s(){ return this.sid==='__pv'?this.pv:this.sid?Store.students[this.sid]:null; },
   kidScreen(){ return ['learn','match','quiz','done','bank','map','cert','world','lmap','bmap','lmeet','lfind','lbuild','ldone','harbor','dpick','dict','ddone','tkmap','tklearn','tkchat','tkdone','nmap','nhear','nbuild','nread','ndone','journey'].includes(this.screen); },
-  go(sc){ Sound.stop(); const cc=document.getElementById('coach'); if(cc) cc.hidden=true; this.screen=sc; render(); window.scrollTo({top:0}); },
+  go(sc){ Sound.stop(); const cc=document.getElementById('coach'); if(cc) cc.hidden=true; this.screen=sc; render(); window.scrollTo({top:0}); saveSess(); },
   onData(){ const a=document.activeElement; if(a&&/INPUT|TEXTAREA/.test(a.tagName)&&$('#app').contains(a)) return;
     if(['who','teacher','map','bank','world','lmap','bmap','harbor','tspace','tkmap'].includes(this.screen)) render();
     if(this.screen==='skey'&&!(this.k&&Store.students[this.k.id])){ this.k=null; this.go('who'); }
@@ -1884,7 +1884,7 @@ function touch(){ const s=App.s; if(s){ s.lastActive=Date.now(); } }
 
 /* ---------- KID SCREENS ---------- */
 function kbar(extra=''){ const s=App.s; const m=summary(s);
-  return `<div class="kbar"><div class="me"><span class="av">${esc(s.avatar)}</span><b>${esc(s.name)}</b></div><span class="starcount" title="כוכבים">⭐ ${kidStars(s)}</span><span class="coincount" id="coins" title="מטבעות">🪙 <span id="coinn">${s.coins||0}</span></span><span class="spacer"></span>${extra}</div>`; }
+  return `<div class="kbar"><div class="me"><span class="av">${esc(s.avatar)}</span><b>${esc(s.name)}</b></div><span class="starcount" title="כוכבים">⭐ ${kidStars(s)}</span><span class="coincount" id="coins" title="מטבעות">🪙 <span id="coinn">${s.coins||0}</span></span><span class="spacer"></span>${extra}${RBTN}</div>`; }
 
 const PICS=['🍎','🐶','⭐','🚗','🌈','🐟','⚽','🌙','🍌'], PICN=['תפוח','כלב','כוכב','מכונית','קשת','דג','כדור','ירח','בננה'];
 const SCH='word-island-school';
@@ -2112,7 +2112,7 @@ function vTeacher(){ const T=App.t; const all=tStudents(); const sf=T.demo?'':(T
   const tabs=[['overview','סקירת הכיתה'],['students','תלמידים'],['words','מילים'],['vocab','אוצר מילים'],['teachers','מורים ובתי ספר'+(pend?` <span class="badge">${pend}</span>`:'')],['dict','הכתבות'],['msgs','הודעות'],['control','בקרה ודוחות'],['settings','הגדרות']];
   const sc=schoolsKnown(); const filt=!T.demo&&sc.length&&['overview','students','words'].includes(T.tab)&&!T.detail?`<div class="row sfilter"><span class="note">בית ספר:</span>${[['','כל בתי הספר']].concat(sc.map(x=>[x,x])).concat(all.some(s=>!String(s.school||'').trim())?[['-','בלי בית ספר']]:[]).map(([v,l])=>`<button class="btn small ${sf===v?'primary':'ghost'}" data-act="t-sf" data-v="${esc(v)}">${v&&v!=='-'?'🏫 ':''}${esc(l)}</button>`).join('')}</div>`:'';
   let body=''; if(T.detail) body=vTDetail(); else if(T.tab==='overview') body=vTOverview(list); else if(T.tab==='students') body=vTStudents(list); else if(T.tab==='words') body=vTWords(list); else if(T.tab==='vocab') body=vTVocab(); else if(T.tab==='teachers') body=vTTeachers(); else if(T.tab==='msgs') body=vTMsgs(Object.values(Store.students)); else if(T.tab==='dict') body=vTDict(list,Object.values(Store.lists)); else if(T.tab==='control') body=vTControl(); else body=vTSettings();
-  return `<div class="t"><div class="thead"><button class="btn small sun pvbtn" data-act="pv-go" title="לראות את המשחק כמו שתלמיד רואה אותו">👀 תצוגת תלמיד</button><div><h1>לוח המורה</h1><p class="muted">אי המילים · ${list.length} תלמידים</p></div>${mode}<span class="spacer"></span><button class="btn small" data-act="t-exit">יציאה למשחק</button></div>
+  return `<div class="t"><div class="thead">${RBTN}<button class="btn small sun pvbtn" data-act="pv-go" title="לראות את המשחק כמו שתלמיד רואה אותו">👀 תצוגת תלמיד</button><div><h1>לוח המורה</h1><p class="muted">אי המילים · ${list.length} תלמידים</p></div>${mode}<span class="spacer"></span><button class="btn small" data-act="t-exit">יציאה למשחק</button></div>
    ${T.demo?`<div class="demo-banner"><b>תצוגה לדוגמה</b><span>אלה נתונים מומצאים להמחשה, לא תלמידים אמיתיים.</span><span class="spacer"></span><button class="btn small" data-act="t-demo">חזרה לנתונים האמיתיים</button></div>`:''}
    <nav class="tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" aria-selected="${!T.detail&&T.tab===k}" data-act="t-tab" data-tab="${k}">${l}</button>`).join('')}</nav>${filt}${body}</div>`; }
 
@@ -2739,7 +2739,7 @@ function render(){ const v={who:vWho,newp:vNew,map:vMap,learn:vLearn,match:vMatc
   if((App.screen==='skey'&&!(App.k&&Store.students[App.k.id]))||(App.screen==='treq'&&!App.gReq)){ App.screen='who'; $('#app').innerHTML=vWho(); return; }
   if(['done','ldone','ndone','tkdone','ddone'].includes(App.screen)&&App.s) setTimeout(fbMaybe,1600);
   if(App.asgRun&&['done','ldone','ndone','tkdone','ddone'].includes(App.screen)&&App.s){ const s0=App.s; s0.asgDone=s0.asgDone||{}; if(!s0.asgDone[App.asgRun]){ s0.asgDone[App.asgRun]=Date.now(); Store.save(s0.id,true); setTimeout(()=>toast('✔ סיימת את המשימה מהמורה!'),600); } App.asgRun=null; App.asgOpen=false; }
-  document.body.classList.toggle('calm',!!(App.kidScreen()&&App.s&&isCalm(App.s))); $('#app').innerHTML=(App.sid==='__pv'&&App.kidScreen()?`<div class="pvbar" role="status"><b>👀 תצוגת תלמיד</b><span>כל האיים פתוחים · אפשר לנסות הכול, כולל הכתבה · שום דבר לא נשמר</span><button class="btn small" data-act="pv-exit">← חזרה ללוח המורה</button></div>`:'')+v(); if(App.screen==='pin') setTimeout(mountGoogle,0); if(App.screen==='world') msgPop(); }
+  document.body.classList.toggle('calm',!!(App.kidScreen()&&App.s&&isCalm(App.s))); $('#app').innerHTML=(App.sid==='__pv'&&App.kidScreen()?`<div class="pvbar" role="status"><b>👀 תצוגת תלמיד</b><span>כל האיים פתוחים · אפשר לנסות הכול, כולל הכתבה · שום דבר לא נשמר</span><button class="btn small" data-act="pv-exit">← חזרה ללוח המורה</button></div>`:'')+v(); if(App.screen==='pin') setTimeout(mountGoogle,0); if(App.screen==='world') msgPop(); saveSess(); }
 
 const ACT={
   home:()=>{ App.asgOpen=false; App.asgRun=null; if(App.sid==='__pv'){ pvExit(); return; } if(App.s){ snapWeek(App.s); Store.save(App.s.id,true);} App.sessAt=0; App.sid=null; App.go('who'); },
@@ -3172,7 +3172,7 @@ function msgPop(){ const s=App.s; if(App.screen!=='world'||!s) return; const m=k
    <div class="row" style="justify-content:center"><button class="btn sun" data-act="msg-say" data-id="${m.id}">🔊 הקראה</button><button class="btn primary big" data-act="msg-ok" data-id="${m.id}">תודה! ✨</button></div></div></div>`);
   setTimeout(()=>{ const b=document.querySelector('#msgpop [data-act=msg-ok]'); b&&b.focus(); },50); if(!msgPop.burst){ msgPop.burst=1; try{ Sound.sfx('star'); }catch(e){} } }
 function vTSpace(){ const T=App.t,me=App.tme;
-  const head=`<div class="thead"><div><h1>מרחב המורים</h1><p class="muted">${me?`${esc(me.name)} · 🏫 ${esc(me.school)}`:'אי המילים'}</p></div>${modeBadge()}<span class="spacer"></span>${me&&!T.who&&!T.edit?'<button class="btn small sun" data-act="pv-go">👀 תצוגת תלמיד</button><button class="btn small" data-act="ts-who">החלפת שם / בית ספר</button>':''}<button class="btn small" data-act="t-exit">יציאה</button></div>`;
+  const head=`<div class="thead"><div><h1>מרחב המורים</h1><p class="muted">${me?`${esc(me.name)} · 🏫 ${esc(me.school)}`:'אי המילים'}</p></div>${modeBadge()}<span class="spacer"></span>${me&&!T.who&&!T.edit?RBTN+'<button class="btn small sun" data-act="pv-go">👀 תצוגת תלמיד</button><button class="btn small" data-act="ts-who">החלפת שם / בית ספר</button>':''}<button class="btn small" data-act="t-exit">יציאה</button></div>`;
   if(!me||T.who){ const v=me||App.gPrefill||{};
     return `<div class="t">${head}<form class="tbox stack" data-form="ts-me" style="max-width:640px"><h2 style="font-size:1.2rem">${me?'הפרטים שלי':'ברוכים הבאים! כמה פרטים קצרים'}</h2>
       <p class="note">השם ובית הספר יופיעו על כל רשימה שתיצרו, וכך התלמידים ימצאו אותה. היישוב והשכבות עוזרים למנהל לשייך אתכם למקום הנכון.</p>
@@ -3254,6 +3254,7 @@ Object.assign(ACT,{
   'asg-send':el=>asgSend(el.dataset.id,el.dataset.a,el.dataset.a==='dict'?el.dataset.k:+el.dataset.k,el.dataset.w),
   'asg-del':el=>{ const sid=el.dataset.id, id=el.dataset.a; oMut('asg',G=>{ G[sid]=(G[sid]||[]).filter(x=>x.id!==id); }).then(()=>render()); },
   'fb-ans':el=>fbAns(+el.dataset.i), 'fb-skip':()=>{ App.fb=null; const p=$('#fbpop'); p&&p.remove(); }, 'fb-say':()=>{ const f=App.fb; if(f) heSay(FBQ[f.i][0]); },
+  'app-refresh':()=>appRefresh(),
   journey:()=>{ Sound.stop(); App.go('journey'); window.scrollTo({top:0}); },
   'jr-go':el=>{ const a=el.dataset.a, k=el.dataset.k, s=App.s; const isle={lstation:'letters',nstation:'sounds',stage:'words',tkstation:'talk',bstation:'builders'}[a]; { const se=curSess(s); if(se&&!se.w.includes(isle)) se.w.push(isle); }
     if(a==='stage') startStage(+k,null); else ACT[a]({dataset:{k}}); },
@@ -3475,8 +3476,19 @@ app.addEventListener('change',async e=>{ const el=e.target;
   }catch(err){ toast(el.dataset.up==='img'?'לא הצלחנו לקרוא את התמונה':'לא הצלחנו לקרוא את ההקלטה. נסו קובץ mp3, m4a או wav'); }
   render(); });
 
+/* ---------- keep the place on page reload (this tab only) + in-app refresh ---------- */
+const SAFE_KID=['world','journey','map','lmap','bmap','nmap','tkmap','dpick','harbor','bank'];
+function saveSess(){ try{ const r=App.t.role; const sid=App.sid&&App.sid!=='__pv'?App.sid:null; const sc=App.screen;
+  sessionStorage.setItem('wi-sess',JSON.stringify({sid,role:r||null,g:App.gUser||null,tab:App.t.tab||null,sc:SAFE_KID.includes(sc)||['teacher','tspace'].includes(sc)?sc:(sid?'world':r?(r==='admin'?'teacher':'tspace'):'who')})); }catch(e){} }
+function loadSess(){ try{ const d=JSON.parse(sessionStorage.getItem('wi-sess')||'null'); if(!d) return false;
+  if(d.role==='admin'){ App.t.role='admin'; App.gUser=d.g; App.t.tab=d.tab||'overview'; App.screen='teacher'; return true; }
+  if(d.role==='teacher'&&App.tme){ App.t.role='teacher'; App.gUser=d.g; App.t.tab=d.tab||'lists'; App.screen='tspace'; return true; }
+  if(d.sid&&Store.students[d.sid]){ App.sid=d.sid; App.sessAt=Date.now(); App.screen=SAFE_KID.includes(d.sc)?d.sc:'world'; return true; } }catch(e){} return false; }
+async function appRefresh(){ toast('🔄 מרענן...'); if(GAS&&Store.pull){ try{ await Store.pull(); }catch(e){} } if(App.screen==='journey'||SAFE_KID.includes(App.screen)||['teacher','tspace','who'].includes(App.screen)) render(); toast('✓ הנתונים עודכנו'); }
+const RBTN='<button class="btn small ghost" data-act="app-refresh" title="רענון הנתונים, בלי לצאת" aria-label="רענון">🔄</button>';
+
 /* ---------- boot ---------- */
-function start(data){ Store.loadLocal(); App.tme=loadTMe(); if(data&&data.sid&&Store.students[data.sid]){ App.sid=data.sid; App.screen=['teacher','tspace'].includes(data.screen)?'pin':'world'; } else if(data&&['teacher','tspace'].includes(data.screen)) App.screen='pin'; render(); Store.connect(); }
+function start(data){ Store.loadLocal(); App.tme=loadTMe(); if(!(data&&(data.sid||data.screen))&&loadSess()){ render(); Store.connect(); return; } if(data&&data.sid&&Store.students[data.sid]){ App.sid=data.sid; App.screen=['teacher','tspace'].includes(data.screen)?'pin':'world'; } else if(data&&['teacher','tspace'].includes(data.screen)) App.screen='pin'; render(); Store.connect(); }
 try{ window.speechSynthesis&&speechSynthesis.getVoices(); }catch(e){}
 window.claude?.hot?.snapshot?.(()=>({sid:App.sid,screen:App.screen}));
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
