@@ -1862,8 +1862,8 @@ function attention(s,m){ const r=[]; if(!m.last) { r.push(['neutral','עוד ל�
 function status(m){ if(!m.last) return ['neutral','חדש/ה']; if(m.att>=6&&m.acc<.6||m.strug>=2) return ['bad','צריך/ה עזרה']; if(m.done===5) return ['good','סיים/ה את האי']; if(m.att>=6&&m.acc>=.85) return ['good','מצוין']; return ['warn','בדרך']; }
 
 /* ---------- active-time tracking ---------- */
-let lastInput=Date.now(), unsavedSecs=0;
-setInterval(()=>{ const s=App.s; if(!s||!App.kidScreen()||document.hidden||Date.now()-lastInput>45000) return;
+let lastInput=Date.now(), unsavedSecs=0; let winOn=true; { const poke=()=>{ lastInput=Date.now(); }; let mv=0; addEventListener('mousemove',()=>{ const t=Date.now(); if(t-mv>2000){ mv=t; poke(); } },{passive:true}); for(const ev of ['wheel','touchstart','scroll','input']) addEventListener(ev,poke,{passive:true,capture:true}); addEventListener('blur',()=>{ winOn=false; }); addEventListener('focus',()=>{ winOn=true; poke(); }); }
+setInterval(()=>{ const s=App.s; if(!s||!App.kidScreen()||document.hidden||!winOn||Date.now()-lastInput>45000) return;
   const k=dayKey(); s.days=s.days||{}; s.days[k]=(s.days[k]||0)+5; s.lastActive=Date.now(); unsavedSecs+=5; const se=curSess(s); if(se) se.secs+=5;
   if(unsavedSecs>=60){ unsavedSecs=0; pruneDays(s); snapWeek(s); Store.save(s.id); } },5000);
 function pruneDays(s){ const cut=dayKey(new Date(Date.now()-90*86400000)); for(const k of Object.keys(s.days||{})) if(k<cut) delete s.days[k]; }
