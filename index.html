@@ -1950,7 +1950,7 @@ function shead(){ const g=App.g; const t=g.list?{n:'',name:g.list.name,icon:'�
   return kbar(backBtn())+`<div class="shead" style="--stage:${t.color}"><span class="schip">${g.list?'מהמורה':'שלב '+t.n}</span><h1 style="font-size:1.7rem">${t.icon} ${esc(t.name)}</h1></div>`; }
 
 function startStage(k,from){ let words,list=null,n=null;
-  if(typeof k==='string'&&k.startsWith('L:')){ list=Store.lists[k.slice(2)]; if(!list) return; words=listWords(list).slice(0,8); if(words.length<2){ toast('ברשימה הזו עדיין אין מספיק מילים'); return; } }
+  if(typeof k==='string'&&k.startsWith('L:')){ list=Store.lists[k.slice(2)]; if(!list) return; words=listWords(list).map(w=>[Math.random(),w]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]).slice(0,8); if(words.length<2){ toast('ברשימה הזו עדיין אין מספיק מילים'); return; } }
   else { n=+k; if(!unlocked(App.s,n)) return; words=stageWords(n); }
   App.g={from:from||null,n,list,key:list?'L'+list.id:n,words,heard:new Set(),ok:new Set(),tries:{},said:{},rec:{},start:Date.now(),mode:Speak.mode(),
     m:{w:null,p:null,done:new Set(),wrong:new Set(),mist:0,orderW:[],orderP:[]},q:null};
@@ -2204,7 +2204,7 @@ function vTVocab(){ const T=App.t; if(T.edit) return vEditor();
      <div class="chips">${listWords(l).map(w=>`<span>${w.img?`<img class="wimg" src="${esc(w.img)}" alt="">`:esc(w.emo||'📝')} <b class="en">${esc(w.en)}</b> ${esc(w.he)}${w.audio?' 🎙️':''}</span>`).join('')}</div>
      <p class="note">${l.to==='pick'?done+' תלמידים סיימו את הרשימה':done+' מתוך '+who.length+' סיימו את הרשימה'}</p>
      ${c?`<div class="confirm"><b>למחוק את הרשימה?</b><span class="spacer"></span><button class="btn small danger" data-act="le-remove" data-id="${l.id}">כן, למחוק</button><button class="btn small" data-act="t-cancel">ביטול</button></div>`:`<div class="row"><button class="btn small" data-act="le-edit" data-id="${l.id}">עריכה</button><button class="btn small ghost" style="color:var(--bad)" data-act="t-ask" data-type="list" data-id="${l.id}">מחיקה</button></div>`}</div>`;}).join('')}</div>`
-   :`<div class="tbox empty"><div class="ic">📝</div><h2 style="font-size:1.2rem">עדיין אין רשימות</h2><p class="muted" style="max-width:48ch">צרו רשימה של 3 עד 8 מילים, למשל מהשיעור של השבוע. אפשר להוסיף תמונה והקלטה של ההגייה לכל מילה.</p><button class="btn primary small" data-act="le-new">＋ רשימה ראשונה</button></div>`}`; }
+   :`<div class="tbox empty"><div class="ic">📝</div><h2 style="font-size:1.2rem">עדיין אין רשימות</h2><p class="muted" style="max-width:48ch">צרו רשימה של 3 עד 20 מילים, למשל מהשיעור של השבוע. אפשר להוסיף תמונה והקלטה של ההגייה לכל מילה.</p><button class="btn primary small" data-act="le-new">＋ רשימה ראשונה</button></div>`}`; }
 function lrow(w,i){ return `<div class="lrow" data-row="${i}">
   <span class="lpic" data-lpic="${i}">${w.img?`<img class="wimg" src="${esc(w.img)}" alt="">`:esc(w.emo||'❔')}</span>
   <input type="text" class="lemo" id="le-emo-${w.id}" data-f="emo" data-i="${i}" value="${esc(w.emo)}" maxlength="12" aria-label="אימוג׳י">
@@ -2219,8 +2219,8 @@ function vEditor(){ const d=App.t.edit; const studs=Object.values(Store.students
   return `<div class="tbox stack"><div class="row"><h2 style="font-size:1.25rem;margin:0">${d.isNew?'רשימה חדשה':'עריכת רשימה'}</h2><span class="spacer"></span><button class="btn small" data-act="le-cancel">ביטול</button></div>
    <div class="field"><label for="le-name">שם הרשימה</label><input type="text" id="le-name" data-f="name" value="${esc(d.name)}" maxlength="40" placeholder="למשל: בגדים, חנוכה, צבעים" autocomplete="off"></div>
    ${editorWho(d,studs)}
-   <div class="field"><span style="font-weight:500">מילים (3 עד 8)</span><p class="note">אימוג׳י נבחר אוטומטית לפי המילה באנגלית, ואפשר להחליף. 🖼️ תמונה משלכם · 🎙️ הקלטת הגייה (קובץ קול קצר מהטלפון). בלי הקלטה, המילה תושמע בקול המחשב.</p>
-    <div class="lrows">${d.words.map(lrow).join('')}</div>${d.words.length<8?'<div><button class="btn small" type="button" data-act="le-addrow">＋ מילה</button></div>':''}</div>
+   <div class="field"><span style="font-weight:500">מילים (3 עד 20)</span><p class="note">אימוג׳י נבחר אוטומטית לפי המילה באנגלית, ואפשר להחליף. 🖼️ תמונה משלכם · 🎙️ הקלטת הגייה (קובץ קול קצר מהטלפון). בלי הקלטה, המילה תושמע בקול המחשב.</p>
+    <div class="lrows">${d.words.map(lrow).join('')}</div>${d.words.length<20?'<div><button class="btn small" type="button" data-act="le-addrow">＋ מילה</button></div>':''}</div>
    <p class="note" style="margin:0 0 8px">✨ כותבים מילה באנגלית או בעברית, והתרגום מתמלא לבד. תרגום אוטומטי מסומן בקו מקווקו, כדאי להציץ ולוודא שהוא נכון.</p><details><summary>הדבקת רשימה מהירה (אפשר גם רק באנגלית או רק בעברית, מילה בכל שורה)</summary><div class="set" style="max-width:none;margin-top:8px"><textarea id="le-bulk" style="direction:ltr" placeholder="shirt - חולצה&#10;shoes - נעליים&#10;hat - כובע"></textarea><div><button class="btn small" type="button" data-act="le-bulk">הוספה לרשימה</button></div></div></details>
    <p class="formmsg" id="le-msg">${esc(App.t.msg||'')}</p>
    <div class="row"><button class="btn primary" data-act="le-save">שמירת הרשימה</button><button class="btn small" data-act="le-cancel">ביטול</button></div></div>`; }
@@ -2241,7 +2241,7 @@ async function fileToClip(file){ Sound.unlock(); const ctx=Sound.ctx; if(!ctx) t
 function saveDraft(){ const d=App.t.edit; const words=d.words.filter(w=>w.en.trim()||w.he.trim());
   const msg=m=>{ App.t.msg=m; const e=$('#le-msg'); if(e) e.textContent=m; return false; };
   if(!d.name.trim()) return msg('תנו שם לרשימה.');
-  if(words.length<3) return msg('צריך לפחות 3 מילים.'); if(words.length>8) return msg('אפשר עד 8 מילים ברשימה.');
+  if(words.length<3) return msg('צריך לפחות 3 מילים.'); if(words.length>20) return msg('אפשר עד 20 מילים ברשימה.');
   const bad=words.find(w=>!/[a-zA-Z]/.test(w.en)||!w.he.trim()); if(bad) return msg('בכל מילה צריך מילה באנגלית וגם תרגום לעברית.');
   if(Array.isArray(d.to)&&!d.to.length) return msg('בחרו לפחות תלמיד אחד, או "כל הכיתה".');
   if(App.t.role==='teacher'&&(!d.school||!d.teacher)) return msg('חסרים שם מורה ובית ספר. לחצו "החלפת שם / בית ספר".');
@@ -2816,14 +2816,14 @@ const ACT={
   'le-remove':el=>{ const l=Store.lists[el.dataset.id]; if(App.t.role==='teacher'&&!ownList(l)) return; Store.removeList(el.dataset.id); App.t.confirm=null; toast('הרשימה נמחקה'); render(); },
   'le-to':el=>{ const d=App.t.edit; d.to=el.value==='all'?'all':el.value==='pick'?'pick':(Array.isArray(d.to)?d.to:[]); render(); },
   'le-stud':el=>{ const d=App.t.edit; if(!Array.isArray(d.to)) d.to=[]; if(el.checked){ if(!d.to.includes(el.value)) d.to.push(el.value); } else d.to=d.to.filter(x=>x!==el.value); },
-  'le-addrow':()=>{ const d=App.t.edit; if(d.words.length>=8) return; d.words.push(blankWord()); render(); const w=d.words[d.words.length-1]; setTimeout(()=>{const i=document.getElementById('le-en-'+w.id); i&&i.focus();},30); },
+  'le-addrow':()=>{ const d=App.t.edit; if(d.words.length>=20) return; d.words.push(blankWord()); render(); const w=d.words[d.words.length-1]; setTimeout(()=>{const i=document.getElementById('le-en-'+w.id); i&&i.focus();},30); },
   'le-del':el=>{ const d=App.t.edit; const [w]=d.words.splice(+el.dataset.i,1); if(w&&!d.isNew) d.removed.push(w.id); render(); },
   'le-clear':el=>{ const w=App.t.edit.words[+el.dataset.i]; w.img=''; w.audio=''; render(); },
   'le-test':el=>{ const w=App.t.edit.words[+el.dataset.i]; if(!w.en.trim()){ toast('כתבו קודם את המילה באנגלית'); return; } Sound.stop();
     if(w.audio) Sound.play('t_'+w.id+'_'+w.audio.length,w.en,w.audio); else { Sound.speak(w.en,()=>{}); toast('בלי הקלטה: זה קול המחשב. אם לא שמעתם כלום, העלו הקלטה 🎙️'); } },
   'le-bulk':()=>{ const d=App.t.edit; const ta=$('#le-bulk'); const lines=(ta.value||'').split(/\n+/).map(l=>l.trim()).filter(Boolean); let added=0;
     d.words=d.words.filter(w=>w.en.trim()||w.he.trim()||w.img||w.audio);
-    const need=[]; for(const line of lines){ if(d.words.length>=8) break; const parts=line.split(/\s*(?:\t|[-–—:,=|])\s*/).filter(Boolean); if(!parts.length) continue;
+    const need=[]; for(const line of lines){ if(d.words.length>=20) break; const parts=line.split(/\s*(?:\t|[-–—:,=|])\s*/).filter(Boolean); if(!parts.length) continue;
       let en=parts.find(p=>/[a-zA-Z]/.test(p))||'', he=parts.find(p=>/[֐-׿]/.test(p))||''; if(!en&&!he) continue; const w={...blankWord(),en,he,emo:en?guessEmoji(en):'',auto:!en}; d.words.push(w); if(!en||!he) need.push(w); added++; }
     while(d.words.length<3) d.words.push(blankWord()); render(); if(!added){ toast('לא זיהיתי שורות. כתבו: apple - תפוח, או מילה אחת בכל שורה'); return; }
     toast(need.length?`נוספו ${added} מילים. מתרגם...`:`נוספו ${added} מילים`);
@@ -3191,7 +3191,7 @@ function vTSpace(){ const T=App.t,me=App.tme;
       return `<div class="tbox lcard"><div class="row"><b style="font-size:1.1rem;flex:1;min-width:0">📝 ${esc(l.name)}</b><span class="codechip">קוד לתלמידים <b>${esc(l.code||'—')}</b></span></div>${listChips(l)}
        <p class="note">${done.length?'סיימו: '+done.slice(0,14).map(s=>`${esc(s.avatar)} ${esc(s.name)} ${'⭐'.repeat((s.stages['L'+l.id]||{}).stars||1)}`).join(' · ')+(done.length>14?` ועוד ${done.length-14}`:''):'עוד אף תלמיד/ה לא סיים/ה את הרשימה'}</p>
        ${c?`<div class="confirm"><b>למחוק את הרשימה?</b><span class="spacer"></span><button class="btn small danger" data-act="le-remove" data-id="${l.id}">כן, למחוק</button><button class="btn small" data-act="t-cancel">ביטול</button></div>`:`<div class="row"><button class="btn small" data-act="le-edit" data-id="${l.id}">עריכה</button><button class="btn small ghost" style="color:var(--bad)" data-act="t-ask" data-type="list" data-id="${l.id}">מחיקה</button></div>`}</div>`; }).join('')}</div>`
-    :`<div class="tbox empty"><div class="ic">📝</div><h2 style="font-size:1.2rem">עדיין אין לך רשימות</h2><p class="muted" style="max-width:48ch">צרו רשימה של 3 עד 8 מילים ותנו לה שם, למשל "עונות השנה" או "רשימה 1". כל רשימה מקבלת קוד קצר לתלמידים.</p><button class="btn primary small" data-act="le-new">＋ רשימה ראשונה</button></div>`}</div>`; }
+    :`<div class="tbox empty"><div class="ic">📝</div><h2 style="font-size:1.2rem">עדיין אין לך רשימות</h2><p class="muted" style="max-width:48ch">צרו רשימה של 3 עד 20 מילים ותנו לה שם, למשל "עונות השנה" או "רשימה 1". כל רשימה מקבלת קוד קצר לתלמידים.</p><button class="btn primary small" data-act="le-new">＋ רשימה ראשונה</button></div>`}</div>`; }
 function editorWho(d,studs){
   if(App.t.role==='teacher') return `<p class="note">🏫 ${esc(d.school)} · 🧑‍🏫 ${esc(d.teacher)} · התלמידים בוחרים את הרשימה בנמל המורה, או מקלידים את הקוד שלה${d.code?` (<b class="en">${esc(d.code)}</b>)`:' (נוצר בשמירה)'}.</p>`;
   const sc=schoolsKnown();
