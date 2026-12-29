@@ -1782,7 +1782,9 @@ const Store={db:null,mode:'local',readOnly:false,students:{},lists:{},media:{},s
   saveMediaLocal(){ try{ localStorage.setItem(LSM,JSON.stringify(this.media)); }catch(e){} },
   async connectGas(){ this.mode='gas';
     const pull=async()=>{ const t0=Date.now(); try{ const d=JSON.parse(await gas('loadAll')); const next={};
-        for(const [id,c] of Object.entries(d.students||{})){ const l=this.students[id]; const keep=l&&(this.dirty.has(id)||this.chains[id]||(l.updatedAt||0)>(c.updatedAt||0)); next[id]=keep?l:c; if(keep&&!this.dirty.has(id)&&!this.chains[id]) this.save(id,true); }
+        for(const [id,c] of Object.entries(d.students||{})){ const l=this.students[id]; const keep=l&&(this.dirty.has(id)||this.chains[id]||(l.updatedAt||0)>(c.updatedAt||0));
+          if(keep){ const m=(this.dirty.has(id)||this.chains[id])?l:syncMerge(l,c); if(m!==l) Object.assign(l,m); next[id]=l; if(!this.dirty.has(id)&&!this.chains[id]) this.save(id,true); }
+          else { const m=l?syncMerge(c,l):c; next[id]=m; if(l&&progSig(m)!==progSig(c)){ m.updatedAt=Date.now(); this.students[id]=m; this.save(id,true); } } }
         for(const [id,l] of Object.entries(this.students)){ if(!next[id]&&(!l.cloud||this.dirty.has(id))){ next[id]=l; this.save(id,true); } }
         this.online=true; this.students=next;
         const merge=(col,prop,remote)=>{ remote=remote||{}; const out={...remote}; for(const [id,v] of Object.entries(this[prop])){ if(!remote[id]&&!v.cloud){ out[id]=v; this.put(col,id,v); } else if(remote[id]&&(v.updatedAt||0)>(remote[id].updatedAt||0)&&!v.cloud){ out[id]=v; this.put(col,id,v); } } this[prop]=out; };
@@ -1819,15 +1821,15 @@ const Store={db:null,mode:'local',readOnly:false,students:{},lists:{},media:{},s
   save(id,now){ const s=this.students[id]; if(!s) return; s.updatedAt=Date.now(); this.saveLocal();
     if(!GAS&&(!this.db||this.readOnly)) return; this.dirty.add(id); clearTimeout(this.timers[id]); this.timers[id]=setTimeout(()=>this.flush(id),now?0:1500); },
   flush(id){ const run=async()=>{ if(!this.dirty.has(id)) return; this.dirty.delete(id); const s=this.students[id]; if(!s) return; if(!GAS) s.cloud=true;
-      try{ if(GAS){ if(this.online===false) return; await gas('saveDoc','students',id,JSON.stringify(s),sumRow(s)); s.cloud=true; this.saveLocal(); } else await this.db.doc('students/'+id).set(JSON.parse(JSON.stringify(s))); }
-      catch(e){ const c=e&&e.code; if(c==='invalid_argument'){ this.readOnly=true; App.onData(); } else if(c==='unavailable'){ this.dirty.add(id); setTimeout(()=>this.flush(id),1500+Math.random()*2000); } } };
+      try{ if(GAS){ if(this.online===false){ this.dirty.add(id); clearTimeout(this.timers[id]); this.timers[id]=setTimeout(()=>{ if(this.pull) this.pull(); this.flush(id); },8000); return; } await gas('saveDoc','students',id,JSON.stringify(s),sumRow(s)); s.cloud=true; this.saveLocal(); } else await this.db.doc('students/'+id).set(JSON.parse(JSON.stringify(s))); }
+      catch(e){ const c=e&&e.code; if(GAS){ this.dirty.add(id); clearTimeout(this.timers[id]); this.timers[id]=setTimeout(()=>this.flush(id),4000+Math.random()*4000); return; } if(c==='invalid_argument'){ this.readOnly=true; App.onData(); } else if(c==='unavailable'){ this.dirty.add(id); setTimeout(()=>this.flush(id),1500+Math.random()*2000); } } };
     const p=(this.chains[id]||Promise.resolve()).then(run); this.chains[id]=p; p.finally(()=>{ if(this.chains[id]===p) delete this.chains[id]; }); },
   flushAll(){ for(const id of [...this.dirty]){ clearTimeout(this.timers[id]); this.flush(id); } },
   add(name,avatar,extra){ const id=uid('s');
     this.students[id]={...(extra||{}),id,name:name.trim().slice(0,30),avatar,createdAt:Date.now(),updatedAt:Date.now(),words:{},stages:{},days:{},lastActive:0}; this.save(id,true); return id; },
   remove(id){ delete this.students[id]; this.dirty.delete(id); this.saveLocal(); this.del('students',id);
     for(const l of Object.values(this.lists)) if(Array.isArray(l.to)&&l.to.includes(id)){ l.to=l.to.filter(x=>x!==id); this.saveLocal(); this.put('lists',l.id,l); } },
-  reset(id){ const s=this.students[id]; if(!s) return; Object.assign(s,{words:{},stages:{},days:{},lastActive:0}); this.save(id,true); },
+  reset(id){ const s=this.students[id]; if(!s) return; Object.assign(s,{words:{},stages:{},days:{},lastActive:0,ltr:{},built:{},rd:{},tk:{},resetAt:Date.now(),updatedAt:Date.now()}); this.save(id,true); },
   setSettings(p){ Object.assign(this.settings,p); this.saveLocal(); if(GAS){ this.sAt=Date.now(); this.sPend=(this.sPend||0)+1; gas('saveDoc','settings','main',JSON.stringify(this.settings),null).catch(()=>{}).finally(()=>{ this.sPend--; this.sAt=Date.now(); }); return; } if(this.db&&!this.readOnly) this.db.doc('settings/main').set(JSON.parse(JSON.stringify(this.settings))).catch(e=>{ if(e&&e.code==='invalid_argument'){this.readOnly=true;App.onData();} }); },
   async saveList(meta,media,removed){ meta.updatedAt=Date.now(); delete meta.cloud; for(const m of Object.values(media)) delete m.cloud; this.lists[meta.id]=meta;
     for(const [wid,m] of Object.entries(media)) this.media[wid]=m; for(const wid of removed) delete this.media[wid];
@@ -1954,7 +1956,8 @@ function startStage(k,from){ let words,list=null,n=null;
   else { n=+k; if(!unlocked(App.s,n)) return; words=stageWords(n); }
   App.g={from:from||null,n,list,key:list?'L'+list.id:n,words,heard:new Set(),ok:new Set(),tries:{},said:{},rec:{},start:Date.now(),mode:Speak.mode(),
     m:{w:null,p:null,done:new Set(),wrong:new Set(),mist:0,orderW:[],orderP:[]},q:null};
-  touch(); App.go('learn'); setTimeout(()=>Sound.phrase('listen'),250); }
+  touch(); { const g=App.g, pr=cpGet('W'+g.key); if(pr&&pr.step){ g.words.forEach(w=>{ g.heard.add(w.id); g.ok.add(w.id); }); if(pr.step===1) toMatch(); else toQuiz(); cpToast(); return; } }
+  App.go('learn'); setTimeout(()=>Sound.phrase('listen'),250); }
 
 function gateDone(){ const g=App.g; return g.heard.size===g.words.length&&(g.mode==='off'||g.ok.size===g.words.length); }
 function meterHTML(){ const g=App.g; return g.words.map(w=>`<i class="${(g.mode==='off'?g.heard.has(w.id):g.ok.has(w.id))?'on':g.heard.has(w.id)?'half':''}"></i>`).join(''); }
@@ -2013,7 +2016,7 @@ async function micCheck(id){ const g=App.g,s=App.s,w=getWord(id); if(!g.heard.ha
   Store.save(s.id); }
 
 /* MATCH */
-function toMatch(){ const g=App.g; g.m.orderW=shuffle(g.words.map(w=>w.id)); g.m.orderP=shuffle(g.words.map(w=>w.id)); App.go('match'); }
+function toMatch(){ const g=App.g; cpSet('W'+g.key,{step:1}); g.m.orderW=shuffle(g.words.map(w=>w.id)); g.m.orderP=shuffle(g.words.map(w=>w.id)); App.go('match'); }
 function vMatch(){ const g=App.g,m=g.m,N=g.words.length;
   return shead()+steps(1)+`<div class="prompt"><span class="ic">🧩</span><div><b>לחצו על מילה באנגלית, הקשיבו, ואז לחצו על התמונה שלה</b><p class="muted">אפשר גם להתחיל מהתמונה</p></div><span class="spacer"></span><b id="pairs" style="font-variant-numeric:tabular-nums">${m.done.size} / ${N} זוגות</b></div>
   <div class="match"><div><div class="colh">מילים באנגלית</div><div class="wordlist">${m.orderW.map(id=>{const w=getWord(id),d=m.done.has(id);return `<button class="wbtn ${d?'done':''} ${m.w===id?'sel':''}" data-act="mw" data-w="${id}" ${d?'disabled':''}><span class="en" lang="en">${esc(w.en)}</span><span class="spk" aria-hidden="true">${d?'✓':'🔊'}</span></button>`;}).join('')}</div></div>
@@ -2032,7 +2035,7 @@ function mCheck(){ const g=App.g,m=g.m,s=App.s,w=m.w,p=m.p,N=g.words.length; con
     setTimeout(()=>{ [bw,bp].forEach(b=>b&&b.classList.remove('shake','sel')); m.w=m.p=null; m.lock=false; if(m.wc[w]>=2){ const hp=document.querySelector(`.pic[data-w="${w}"]`); hp&&hp.classList.add('hint'); } },520); Store.save(s.id); } }
 
 /* QUIZ */
-function toQuiz(){ const g=App.g; const prev=g.n?WORDS.filter(w=>w.stage<g.n):[];
+function toQuiz(){ const g=App.g; cpSet('W'+g.key,{step:2}); const prev=g.n?WORDS.filter(w=>w.stage<g.n):[];
   g.q={order:shuffle(g.words.map(w=>w.id)),i:0,tries:0,mist:0,lock:false,opts:[],prev}; makeOpts(); App.go('quiz'); setTimeout(()=>{ if(App.screen==='quiz') qPlay(); },600); }
 function makeOpts(){ const g=App.g,q=g.q,t=q.order[q.i]; const same=shuffle(g.words.filter(w=>w.id!==t).map(w=>w.id));
   let pool=same.slice(0,q.prev.length?2:3); if(q.prev.length) pool.push(shuffle(q.prev)[0].id);
@@ -2053,7 +2056,7 @@ function qPick(el){ const g=App.g,q=g.q,s=App.s,t=q.order[q.i],id=el.dataset.w; 
 function finishStage(){ const g=App.g,s=App.s; const mist=g.m.mist+g.q.mist; const stars=mist<=1?3:mist<=4?2:1; const secs=Math.round((Date.now()-g.start)/1000);
   s.stages=s.stages||{}; const st=s.stages[g.key]||{plays:0,stars:0};
   Object.assign(st,{done:true,plays:(st.plays||0)+1,stars:Math.max(st.stars||0,stars),best:st.best?Math.min(st.best,secs):secs,last:{mist,secs,stars,at:Date.now()},first:st.first||Date.now()});
-  s.stages[g.key]=st; s.coins=(s.coins||0)+stars*5; g.coins=stars*5; touch(); pruneDays(s); unsavedSecs=0; Store.save(s.id,true); g.result={stars,mist,secs}; App.go('done');
+  s.stages[g.key]=st; cpClear('W'+g.key); s.coins=(s.coins||0)+stars*5; g.coins=stars*5; touch(); pruneDays(s); unsavedSecs=0; Store.save(s.id,true); g.result={stars,mist,secs}; App.go('done');
   setTimeout(()=>{ Sound.sfx('star'); FX.burst(160); },250); setTimeout(()=>Sound.phrase(stars===3?'excellent':stars===2?'great':'welldone'),1200); }
 function vDone(){ const g=App.g,r=g.result; const t=g.list?{n:'',name:g.list.name,icon:'📝'}:STAGES[g.n-1]; const last=g.n===5;
   const next=g.list?(g.from==='harbor'?`<button class="btn primary big" data-act="harbor">⚓ לעוד רשימות</button>`:`<button class="btn primary big" data-act="map">🗺️ למפה</button>`):last?`<button class="btn sun big" data-act="cert">🏆 לתעודה שלי</button>`:`<button class="btn primary big" data-act="stage" data-k="${g.n+1}">לשלב ${g.n+1} ←</button>`;
@@ -2312,7 +2315,11 @@ function mergeStudent(a,b){ if(!a) return JSON.parse(JSON.stringify(b)); const o
   o.stages=o.stages||{}; for(const [k,v] of Object.entries(b.stages||{})){ const x=o.stages[k]; if(!x){ o.stages[k]=v; continue; }
     x.done=!!(x.done||v.done); x.stars=Math.max(x.stars||0,v.stars||0); x.plays=Math.max(x.plays||0,v.plays||0); if(v.best) x.best=x.best?Math.min(x.best,v.best):v.best;
     if(v.last&&(!x.last||(v.last.at||0)>(x.last.at||0))) x.last=v.last; if(v.first) x.first=x.first?Math.min(x.first,v.first):v.first; }
-  o.days=o.days||{}; for(const [k,v] of Object.entries(b.days||{})) o.days[k]=Math.max(o.days[k]||0,v||0); o.lastActive=Math.max(o.lastActive||0,b.lastActive||0); return o; }
+  o.days=o.days||{}; for(const [k,v] of Object.entries(b.days||{})) o.days[k]=Math.max(o.days[k]||0,v||0); o.lastActive=Math.max(o.lastActive||0,b.lastActive||0);
+  for(const f of ['ltr','built','rd','tk']){ const src=b[f]; if(!src||typeof src!=='object') continue; o[f]=o[f]||{}; for(const [k,v] of Object.entries(src)){ if(!v||typeof v!=='object') continue; const x=o[f][k]||(o[f][k]={}); for(const [q,n] of Object.entries(v)) if(typeof n==='number') x[q]=Math.max(x[q]||0,n); else if(x[q]===undefined) x[q]=n; } }
+  o.coins=Math.max(o.coins||0,b.coins||0); { const P=x=>x?(x.step||0)*100+(x.bi||0):-1; const L={...(o.lprog||{})}; for(const [k,v] of Object.entries(b.lprog||{})) if(P(v)>P(L[k])) L[k]=v; for(const k of Object.keys(L)){ const sk=k[0]==='W'?k.slice(1):k; if(o.stages[sk]&&o.stages[sk].done&&(o.stages[sk].last&&o.stages[sk].last.at||0)>=(L[k].at||0)) delete L[k]; } o.lprog=L; } if(Array.isArray(b.asgDone)) o.asgDone=[...new Set([...(o.asgDone||[]),...b.asgDone])]; return o; }
+const PROG_KEYS=['words','stages','ltr','built','rd','tk','coins','asgDone','lprog']; const progSig=s=>JSON.stringify(PROG_KEYS.map(k=>s&&s[k]||null));
+function syncMerge(base,other){ if(!other) return base; const ra=Math.max(base.resetAt||0,other.resetAt||0); if((other.updatedAt||0)<ra&&(base.resetAt||0)===ra) return base; if((base.updatedAt||0)<ra&&(other.resetAt||0)===ra) return other; const m=mergeStudent(base,other); m.id=base.id; m.updatedAt=Math.max(base.updatedAt||0,other.updatedAt||0); if(base.cloud||other.cloud) m.cloud=true; return m; }
 async function importData(text){ const d=JSON.parse(text); if(!d||d.app!=='word-island') throw new Error('bad'); let ns=0,nl=0;
   for(const [id,s] of Object.entries(d.students||{})){ if(!s||!s.name) continue; const tid=Store.students[id]?id:((Object.values(Store.students).find(x=>x.name.trim()===String(s.name).trim())||{}).id);
     const m=mergeStudent(tid?Store.students[tid]:null,s); m.id=tid||id; delete m.cloud; Store.students[m.id]=m; Store.save(m.id,true); ns++; }
@@ -2411,7 +2418,7 @@ function vNMap(){ const s=App.s; const cur=(NFAM.find(f=>!nDone(s,f.n))||{}).n; 
    <div class="islands">${NFAM.map(f=>islandBtn({act:'nstation',k:f.n,color:'var(--leaf)',blob:`<span lang="en" dir="ltr" class="nblob">_${f.r}</span>`,label:'תחנה '+f.n,name:f.w.slice(0,3).join(' · '),un:nUnlocked(s,f.n),cur:f.n===cur&&nUnlocked(s,f.n),st:(s.stages||{})['N'+f.n]})).join('')}</div>
    <section class="tlists"><h2>🔎 אתגר קריאה</h2>${done.length?`<p class="muted">5 מילים מהתחנות שסיימתם. קוראים לבד, בלי שמע, וכותבים בעברית איך קוראים אותן.</p><button class="btn primary" data-act="nchallenge">לאתגר הקריאה ←</button>`:'<p class="muted">נפתח אחרי שתסיימו את התחנה הראשונה.</p>'}</section>`; }
 function nStart(n){ const s=App.s, f=NFAM[n-1]; if(!f||!nUnlocked(s,n)) return;
-  App.nb={n,f,heard:new Set(),joined:false,built:new Set(),cur:'',rw:shuffle(f.w).slice(0,3),ri:0,tries:0,firstOk:0,helped:0,ans:'',res:[],start:Date.now(),phase:'ask'}; touch(); App.go('nhear'); }
+  App.nb={n,f,heard:new Set(),joined:false,built:new Set(),cur:'',rw:shuffle(f.w).slice(0,3),ri:0,tries:0,firstOk:0,helped:0,ans:'',res:[],start:Date.now(),phase:'ask'}; touch(); { const g=App.nb, pr=cpGet('N'+n); if(pr&&pr.step){ g.heard=new Set(['a','b']); g.joined=true; if(pr.step===2){ g.built=new Set(f.w); App.go('nread'); } else App.go('nbuild'); cpToast(); return; } } App.go('nhear'); }
 function nChallenge(){ const s=App.s; const fams=NFAM.filter(f=>nDone(s,f.n)||s.preview); if(!fams.length) return; const pool=shuffle(fams.flatMap(f=>f.w));
   App.nb={n:0,f:null,rw:pool.slice(0,5),ri:0,tries:0,firstOk:0,helped:0,ans:'',res:[],start:Date.now(),phase:'ask'}; touch(); App.go('nread'); }
 function nhead(step){ const g=App.nb; const L=['1 · מחברים צמד','2 · בונים מילים','3 · קוראים לבד'];
@@ -2447,7 +2454,7 @@ function nCheck(){ const g=App.nb, s=App.s, w=g.rw[g.ri]; const a=heNorm(g.ans);
   g.msg=g.tries===1?'עוד לא. נסו לקרוא את הצמד שבסוף, ואז להוסיף את האות הראשונה 🙂':'כמעט! קראו אות אחרי אות: '+w.split('').join(' - '); g.ans=''; render(); const p=$('.nread'); p&&p.classList.add('shake'); }
 function nNext(){ const g=App.nb; g.ri++; g.tries=0; g.ans=''; g.msg=''; g.phase='ask'; if(g.ri>=g.rw.length) return nFinish(); render(); }
 function nFinish(){ const g=App.nb, s=App.s; const N=g.rw.length; const stars=g.firstOk>=N?3:g.firstOk>=Math.ceil(N*.6)?2:1; let coins=g.firstOk*2;
-  if(g.f){ s.stages=s.stages||{}; const old=s.stages['N'+g.n]||{}; s.stages['N'+g.n]={done:true,stars:Math.max(stars,old.stars||0),plays:(old.plays||0)+1,last:{ok:g.firstOk,tot:N,helped:g.helped,at:Date.now()}}; coins+=stars*3; }
+  if(g.f){ s.stages=s.stages||{}; const old=s.stages['N'+g.n]||{}; cpClear('N'+g.n); s.stages['N'+g.n]={done:true,stars:Math.max(stars,old.stars||0),plays:(old.plays||0)+1,last:{ok:g.firstOk,tot:N,helped:g.helped,at:Date.now()}}; coins+=stars*3; }
   else { s.nch=(s.nch||[]).concat({at:Date.now(),ok:g.firstOk,tot:N}).slice(-20); }
   s.coins=(s.coins||0)+coins; g.result={stars,coins}; touch(); Store.save(s.id,true); App.go('ndone'); FX.burst(stars===3?90:50); Sound.sfx('star'); }
 function vNDone(){ const g=App.nb, r=g.result, s=App.s; const next=g.f&&NFAM[g.n]&&nUnlocked(s,g.n+1)?NFAM[g.n]:null;
@@ -2939,13 +2946,21 @@ function vBMap(){ const s=App.s; if(!bIsleOpen(s)) return kbar(`<button class="b
    <div class="islands">${STAGES.map(t=>islandBtn({act:'bstation',k:t.n,color:t.color,blob:t.icon,label:'משימה '+t.n,name:t.name,un:bUnlocked(s,t.n),cur:t.n===cur&&bUnlocked(s,t.n),st:(s.stages||{})['B'+t.n]})).join('')}</div>`; }
 
 /* ---------- station runs (letters island A, builders island B) ---------- */
+/* resume checkpoints: a pupil never redoes a step already done */
+function cpSet(k,v){ const s=App.s; if(!s||App.sid==='__pv'||s.preview) return; s.lprog=s.lprog||{}; s.lprog[k]={...v,at:Date.now()}; Store.save(s.id,true); }
+function cpGet(k){ const s=App.s; const p=s&&s.lprog&&s.lprog[k]; return p&&Date.now()-(p.at||0)<60*86400000?p:null; }
+function cpClear(k){ const s=App.s; if(s&&s.lprog) delete s.lprog[k]; }
+const cpToast=()=>setTimeout(()=>toast('👍 ממשיכים מאיפה שעצרת'),200);
 function lStart(kind,n){ const s=App.s; if(!s) return;
   if(kind==='A'){ if(!lUnlocked(s,n)) return; const x=LST[n-1];
     App.lg={kind,n,letters:x.letters.split(''),words:x.words.slice(),heard:new Set(),start:Date.now(),mist:0,coins:0,f:null,b:null};
-    touch(); App.go('lmeet'); setTimeout(()=>say('listenletter','Listen to the letter.'),250); return; }
+    touch(); const pr=cpGet('A'+n);
+    if(pr&&pr.step===1){ App.lg.heard=new Set(App.lg.letters); fInit(); App.go('lfind'); cpToast(); setTimeout(lfPlay,700); return; }
+    if(pr&&pr.step===2){ App.lg.heard=new Set(App.lg.letters); bInit(); App.lg.b.i=Math.min(pr.bi||0,App.lg.words.length-1); bWord(); App.go('lbuild'); cpToast(); return; }
+    App.go('lmeet'); setTimeout(()=>say('listenletter','Listen to the letter.'),250); return; }
   if(!bUnlocked(s,n)) return;
   App.lg={kind,n,letters:[],words:shuffle(stageWords(n).map(w=>w.id)),heard:new Set(),start:Date.now(),mist:0,coins:0,f:null,b:null};
-  bInit(); touch(); App.go('lbuild'); setTimeout(()=>say('build',"Let's build a word!"),300); }
+  bInit(); { const pr=cpGet('B'+n); if(pr&&pr.bi){ App.lg.words=(pr.ws&&pr.ws.length===App.lg.words.length)?pr.ws:App.lg.words; App.lg.b.i=Math.min(pr.bi,App.lg.words.length-1); bWord(); touch(); App.go('lbuild'); cpToast(); return; } } touch(); App.go('lbuild'); setTimeout(()=>say('build',"Let's build a word!"),300); }
 function lhead(){ const g=App.lg,A=g.kind==='A'; const col=A?LST[g.n-1].color:STAGES[g.n-1].color;
   return kbar(`<button class="btn small" data-act="${A?'lmap':'bmap'}">🗺️ ${A?'לאי האותיות':'לאי הבנאים'}</button>`)+
    `<div class="shead" style="--stage:${col}"><span class="schip">${A?'תחנה '+g.n:'משימה '+g.n}</span><h1 style="font-size:1.7rem">${A?`🔤 <span class="en">${g.letters.join(' ')}</span>`:'🧱 '+STAGES[g.n-1].icon+' '+esc(STAGES[g.n-1].name)}</h1></div>`; }
@@ -2961,7 +2976,7 @@ function vLMeet(){ const g=App.lg; const all=g.heard.size===g.letters.length;
 async function ltHear(c,what){ const s=App.s,g=App.lg; if(!LT[c]) return; const x=lx(s,c); x.h++; touch(); const L=LT[c];
   const card=document.querySelector(`[data-card="${c}"]`); document.querySelectorAll('.wcard.playing').forEach(e=>e.classList.remove('playing')); card&&card.classList.add('playing');
   if(g&&App.screen==='lmeet'&&!g.heard.has(c)){ g.heard.add(c); const m=$('#lmeter'); if(m) m.innerHTML=g.letters.map(k=>`<i class="${g.heard.has(k)?'on':''}"></i>`).join('');
-    const b=$('#go-find'); if(b&&b.disabled&&g.heard.size===g.letters.length){ b.disabled=false; b.classList.add('pulse'); b.textContent='ממשיכים: מוצאים את האות ←'; setTimeout(()=>Sound.sfx('star'),600); } }
+    const b=$('#go-find'); if(b&&b.disabled&&g.heard.size===g.letters.length){ b.disabled=false; b.classList.add('pulse'); b.textContent='ממשיכים: מוצאים את האות ←'; if(g.kind==='A') cpSet('A'+g.n,{step:1}); setTimeout(()=>Sound.sfx('star'),600); } }
   const items=what==='name'?[['ln_'+c,c]]:what==='sound'?[['ls_'+c,c]]:what==='word'?[[wkeyS(L.kw),L.kw]]:[['ln_'+c,c],['ls_'+c,c],[wkeyS(L.kw),L.kw]];
   await seqPlay(items); if(card){ card.classList.remove('playing'); card.classList.add('heard'); } Store.save(s.id); }
 
@@ -2981,7 +2996,7 @@ function lfPick(el){ const g=App.lg,f=g.f,s=App.s,t=f.order[f.i],c=el.dataset.c;
   if(c===t){ f.lock=true; if(f.tries===0) x.f++; el.classList.remove('hint'); el.classList.add('yes','pop'); Sound.sfx('ok'); addCoins(f.tries===0?2:1);
     setTimeout(()=>{ if(App.screen==='lfind') seqPlay([['ln_'+t,t],['ls_'+t,t]]); },300);
     setTimeout(()=>{ if(App.screen!=='lfind'||App.lg!==g) return; f.i++; f.lock=false;
-      if(f.i>=f.order.length){ bInit(); App.go('lbuild'); setTimeout(()=>say('build',"Let's build a word!"),300); } else { fOpts(); render(); setTimeout(lfPlay,350); } },1900);
+      if(f.i>=f.order.length){ cpSet(g.kind+g.n,{step:2,bi:0}); bInit(); App.go('lbuild'); setTimeout(()=>say('build',"Let's build a word!"),300); } else { fOpts(); render(); setTimeout(lfPlay,350); } },1900);
     return; }
   f.tries++; g.mist++; el.classList.add('tried','shake'); setTimeout(()=>el.classList.remove('shake'),450); Sound.sfx('bad');
   if(f.tries>=2){ const L=LT[t]; const h=document.querySelector(`.lopt[data-c="${t}"]`); h&&h.classList.add('hint');
@@ -3014,7 +3029,7 @@ async function bCheck(){ const g=App.lg,b=g.b,s=App.s,w=g.words[b.i]; if(App.scr
     if(g.kind==='A'){ const els=[...document.querySelectorAll('#slots .slot')]; for(let i=0;i<w.length;i++){ els[i]&&els[i].classList.add('on'); const p=Sound.play(...tileSnd(w[i])); const my=Sound.seq; await p; els[i]&&els[i].classList.remove('on'); if(Sound.seq!==my||App.lg!==g) return; await sleep(70); } }
     else await sleep(350);
     if(App.lg!==g) return; await Sound.play(wkeyS(w),w); coach(b.tries===0?'בנית את המילה בעצמך!':'הצלחת! כל הכבוד','⭐');
-    setTimeout(()=>{ if(App.screen!=='lbuild'||App.lg!==g) return; b.i++; if(b.i>=g.words.length) lFinish(); else { bWord(); render(); setTimeout(()=>{ if(App.lg===g) Sound.play(wkeyS(g.words[b.i]),g.words[b.i]); },350); } },1100);
+    setTimeout(()=>{ if(App.screen!=='lbuild'||App.lg!==g) return; b.i++; if(b.i>=g.words.length) lFinish(); else { cpSet(g.kind+g.n,{step:2,bi:b.i,ws:g.kind==='B'?g.words:undefined}); bWord(); render(); setTimeout(()=>{ if(App.lg===g) Sound.play(wkeyS(g.words[b.i]),g.words[b.i]); },350); } },1100);
     Store.save(s.id); return; }
   b.tries++; g.mist++; const n=ok.filter(Boolean).length;
   b.slots.forEach((t,i)=>{ if(ok[i]) b.lock[i]=true; else { b.tiles[t.idx].used=false; b.slots[i]=null; } });
@@ -3024,7 +3039,7 @@ async function bCheck(){ const g=App.lg,b=g.b,s=App.s,w=g.words[b.i]; if(App.scr
 function lFinish(){ const g=App.lg,s=App.s; const stars=g.mist<=1?3:g.mist<=4?2:1; const secs=Math.round((Date.now()-g.start)/1000); const key=g.kind+g.n; const wasB=bIsleOpen(s);
   s.stages=s.stages||{}; const st=s.stages[key]||{plays:0,stars:0};
   Object.assign(st,{done:true,plays:(st.plays||0)+1,stars:Math.max(st.stars||0,stars),best:st.best?Math.min(st.best,secs):secs,last:{mist:g.mist,secs,stars,at:Date.now()},first:st.first||Date.now()});
-  s.stages[key]=st; addCoins(stars*5); g.result={stars,mist:g.mist}; g.unlock=!wasB&&bIsleOpen(s); touch(); pruneDays(s); Store.save(s.id,true); App.go('ldone');
+  s.stages[key]=st; cpClear(key); addCoins(stars*5); g.result={stars,mist:g.mist}; g.unlock=!wasB&&bIsleOpen(s); touch(); pruneDays(s); Store.save(s.id,true); App.go('ldone');
   setTimeout(()=>{ Sound.sfx('star'); FX.burst(160); },250); setTimeout(()=>{ if(g.unlock) say('newisland','A new island is open!'); else Sound.phrase(stars===3?'excellent':stars===2?'great':'welldone'); },1200); }
 function vLDone(){ const g=App.lg,r=g.result,s=App.s,A=g.kind==='A'; const N=A?LST.length:STAGES.length; const nextOk=g.n<N&&(A?lUnlocked(s,g.n+1):bUnlocked(s,g.n+1));
   const next=nextOk?`<button class="btn primary big" data-act="${A?'lstation':'bstation'}" data-k="${g.n+1}">ל${A?'תחנה':'משימה'} ${g.n+1} ←</button>`:`<button class="btn primary big" data-act="${A?'lmap':'bmap'}">🗺️ ${A?'לאי האותיות':'לאי הבנאים'}</button>`;
@@ -3262,8 +3277,8 @@ Object.assign(ACT,{
   nstation:el=>{ Sound.sfx('tap'); nStart(+el.dataset.k); }, nchallenge:()=>nChallenge(),
   'n-tile':el=>{ const g=App.nb; if(!g) return; const c=el.dataset.c; g.heard.add(c); el.classList.add('on'); nPlay('ln_'+c,c).then(()=>{ if(App.nb===g&&g.heard.size>=2&&!g.joined) render(); }); },
   'n-join':()=>nJoin(), 'n-rime':()=>{ const f=App.nb.f; (async()=>{ await nPlay('nrs_'+f.r,f.r); await sleep(200); await nPlay('nr_'+f.r,f.r); })(); },
-  'n-tobuild':()=>{ App.go('nbuild'); }, 'n-on':el=>nOn(el.dataset.o), 'n-say':el=>{ const w=el.dataset.w; (async()=>{ await nPlay('nws_'+w,w); await sleep(200); await nPlay('nw_'+w,w); })(); },
-  'n-toread':()=>{ const g=App.nb; if(g.built.size<g.f.w.length) return; App.go('nread'); },
+  'n-tobuild':()=>{ const g=App.nb; if(g&&g.f) cpSet('N'+g.n,{step:1}); App.go('nbuild'); }, 'n-on':el=>nOn(el.dataset.o), 'n-say':el=>{ const w=el.dataset.w; (async()=>{ await nPlay('nws_'+w,w); await sleep(200); await nPlay('nw_'+w,w); })(); },
+  'n-toread':()=>{ const g=App.nb; if(g.built.size<g.f.w.length) return; cpSet('N'+g.n,{step:2}); App.go('nread'); },
   'n-key':el=>{ const g=App.nb; if(!g||g.phase!=='ask') return; const k=el.dataset.k; g.ans=k==='del'?g.ans.slice(0,-1):(g.ans+k).slice(0,8); g.msg=''; const i=$('#n-ans'); if(i) i.value=g.ans; const b=document.querySelector('[data-act=n-check]'); if(b) b.disabled=!g.ans; Sound.sfx('tap'); },
   'n-check':()=>nCheck(), 'n-next':()=>nNext(),
   look:()=>{ const s=App.s; s.look=isCalm(s)?'fun':'calm'; Store.save(s.id); render(); },
